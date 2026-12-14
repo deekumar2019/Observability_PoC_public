@@ -1,0 +1,6 @@
+// family: totals_automation_success_full_range
+// question: How many distinct transactions are there in total, how many had a business failure, and what is the automation success rate (no time range given)?
+sample_obs_data
+| summarize start_time = min(event_time), end_time = max(event_time), business_failure = max(toint(transaction_error_type == "BusinessFailure")) by transaction_id
+| summarize total_transactions = count(), business_failure_transactions = sum(business_failure), first_transaction_utc = min(start_time), last_event_utc = max(end_time)
+| extend automation_success_rate = round(1.0 - todouble(business_failure_transactions) / total_transactions, 4)

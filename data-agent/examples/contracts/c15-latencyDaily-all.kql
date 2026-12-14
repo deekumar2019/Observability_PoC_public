@@ -1,0 +1,13 @@
+// question: Dashboard contract "latencyDaily" for UTC range 2026-11-20T00:00:00Z to 2026-12-01T00:00:00Z (all agents).
+let range_start = datetime(2026-11-20T00:00:00Z); let range_end = datetime(2026-12-01T00:00:00Z);
+let base = sample_obs_data;
+let txn = base
+| summarize start_time = min(event_time), end_time = max(event_time + duration_ms * 1ms), failed_spans = countif(success == false), business_failure = max(toint(transaction_error_type == "BusinessFailure")), input_tokens = sumif(input_tokens, gen_ai_operation_name == "chat.completions"), output_tokens = sumif(output_tokens, gen_ai_operation_name == "chat.completions"), total_tokens = sumif(total_tokens, gen_ai_operation_name == "chat.completions"), agent_calls = countif(gen_ai_operation_name startswith "invoke_agent"), llm_calls = countif(gen_ai_operation_name == "chat.completions"), model = coalesce(take_anyif(model_name, model_name != "null"), "") by transaction_id
+| where start_time >= range_start and start_time < range_end
+| extend handling_ms = datetime_diff("millisecond", end_time, start_time);
+let spans = base | join kind=leftsemi (txn | project transaction_id) on transaction_id;
+txn
+| summarize transactions = count(), p50Ms = percentile(handling_ms, 50), p95Ms = percentile(handling_ms, 95), p99Ms = percentile(handling_ms, 99) by day = bin(start_time, 1d)
+| order by day asc
+| summarize data = make_list(bag_pack("date", format_datetime(day, "yyyy-MM-dd"), "transactions", transactions, "p50Ms", todouble(p50Ms), "p95Ms", todouble(p95Ms), "p99Ms", todouble(p99Ms)))
+| project contract = bag_pack("key", "latencyDaily", "fromUtc", "2026-11-20T00:00:00Z", "toUtc", "2026-12-01T00:00:00Z", "data", coalesce(data, dynamic([])))

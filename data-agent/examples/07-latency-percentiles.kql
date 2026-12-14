@@ -1,0 +1,10 @@
+// family: latency_percentiles
+// question: What are the P50, P95 and P99 transaction handling time and span latency between 2026-11-20 and 2026-12-01 (UTC)?
+let range_start = datetime(2026-11-20); let range_end = datetime(2026-12-01);
+let txn = sample_obs_data
+    | summarize start_time = min(event_time), end_time = max(event_time + duration_ms * 1ms) by transaction_id
+    | where start_time >= range_start and start_time < range_end
+    | extend handling_ms = datetime_diff("millisecond", end_time, start_time);
+let spans = sample_obs_data | where event_time >= range_start and event_time < range_end;
+txn | summarize metric = "handling_time_ms", samples = count(), p50 = percentile(handling_ms, 50), p95 = percentile(handling_ms, 95), p99 = percentile(handling_ms, 99)
+| union (spans | summarize metric = "span_duration_ms", samples = count(), p50 = percentile(duration_ms, 50), p95 = percentile(duration_ms, 95), p99 = percentile(duration_ms, 99))

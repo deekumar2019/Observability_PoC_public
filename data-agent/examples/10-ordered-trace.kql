@@ -1,0 +1,7 @@
+// family: ordered_trace
+// question: Show the ordered trace (spans) for transaction 3f6c2a10-8b4d-4e57-9a31-7c5d2e8f4b60.
+sample_obs_data
+| where transaction_id == toguid("3f6c2a10-8b4d-4e57-9a31-7c5d2e8f4b60")
+| order by span_order asc
+| project span_order, hierarchy_depth, span_id, parent_span_id, name, dependency_type, target, gen_ai_operation_name, agent_name, event_time, duration_ms, success, result_code, total_tokens, exception_message
+| take 200

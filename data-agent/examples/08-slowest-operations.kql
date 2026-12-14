@@ -1,0 +1,9 @@
+// family: slowest_operations
+// question: Which operations are slowest by P95 span latency between 2026-11-20 and 2026-12-01 (UTC)? Ignore operations with fewer than 20 calls.
+let range_start = datetime(2026-11-20); let range_end = datetime(2026-12-01);
+sample_obs_data
+| where event_time >= range_start and event_time < range_end
+| summarize calls = count(), p50_ms = percentile(duration_ms, 50), p95_ms = percentile(duration_ms, 95), max_ms = max(duration_ms) by name, dependency_type
+| where calls >= 20
+| order by p95_ms desc
+| take 10

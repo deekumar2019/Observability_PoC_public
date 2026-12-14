@@ -1,0 +1,7 @@
+// family: failure_categories_by_type
+// question: What are the failure categories (transaction_error_type) and how many distinct transactions failed in each?
+sample_obs_data
+| where transaction_error_type != "null"
+| summarize by transaction_id, transaction_error_type
+| summarize failed_transactions = count() by transaction_error_type
+| order by failed_transactions desc

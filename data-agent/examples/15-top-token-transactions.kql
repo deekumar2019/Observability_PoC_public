@@ -1,0 +1,6 @@
+// family: top_token_transactions
+// question: Which transactions consumed the most tokens? Count LLM-call tokens only, never add invoke_agent rollup tokens.
+sample_obs_data
+| where gen_ai_operation_name == "chat.completions"
+| summarize input_tokens = sum(input_tokens), output_tokens = sum(output_tokens), total_tokens = sum(total_tokens), llm_calls = count() by transaction_id
+| top 10 by total_tokens desc

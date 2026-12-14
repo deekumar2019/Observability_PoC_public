@@ -1,0 +1,8 @@
+// family: totals_automation_success
+// question: What were the total transactions and the automation success rate between 2026-11-20 and 2026-12-01 (UTC)?
+let range_start = datetime(2026-11-20); let range_end = datetime(2026-12-01);
+sample_obs_data
+| summarize start_time = min(event_time), business_failure = max(toint(transaction_error_type == "BusinessFailure")) by transaction_id
+| where start_time >= range_start and start_time < range_end
+| summarize total_transactions = count(), business_failure_transactions = sum(business_failure)
+| extend automation_success_rate = round(1.0 - todouble(business_failure_transactions) / total_transactions, 4)

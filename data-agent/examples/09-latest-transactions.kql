@@ -1,0 +1,8 @@
+// family: latest_transactions
+// question: List the 25 most recent transactions with status, tokens, duration and error spans.
+sample_obs_data
+| summarize start_time = min(event_time), end_time = max(event_time + duration_ms * 1ms), total_tokens = sum(total_tokens), agent_calls = countif(gen_ai_operation_name startswith "invoke_agent"), error_spans = countif(success == false), business_failure = max(toint(transaction_error_type == "BusinessFailure")), model_name = take_anyif(model_name, model_name != "null") by transaction_id
+| extend status = iff(business_failure == 1, "business_failure", iff(error_spans > 0, "technical_error", "ok")), handling_ms = datetime_diff("millisecond", end_time, start_time)
+| order by start_time desc
+| take 25
+| project transaction_id, start_time, status, agent_calls, model_name, total_tokens, handling_ms, error_spans

@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+azure-kusto-data>=6.0
+azure-identity>=1.19
+pytest>=8
+httpx>=0.27

@@ -1,0 +1,11 @@
+// question: Dashboard contract "trace" for transaction 3f6c2a10-8b4d-4e57-9a31-7c5d2e8f4b60, span offset 0.
+let tid = toguid("3f6c2a10-8b4d-4e57-9a31-7c5d2e8f4b60");
+let t = sample_obs_data | where transaction_id == tid;
+let ids = toscalar(t | summarize make_set(span_id));
+let summary = toscalar(t | summarize startTime = min(event_time), end_time = max(event_time + duration_ms * 1ms), agentCalls = countif(gen_ai_operation_name startswith "invoke_agent"), llmCalls = countif(gen_ai_operation_name == "chat.completions"), totalTokens = sumif(total_tokens, gen_ai_operation_name == "chat.completions"), errorSpans = countif(success == false), maxDepth = max(hierarchy_depth) | project pack = bag_pack("startTime", strcat(format_datetime(startTime, "yyyy-MM-dd"), "T", format_datetime(startTime, "HH:mm:ss"), "Z"), "handlingMs", todouble(datetime_diff("millisecond", end_time, startTime)), "agentCalls", agentCalls, "llmCalls", llmCalls, "totalTokens", totalTokens, "errorSpans", errorSpans, "maxDepth", maxDepth));
+let spanRows = toscalar(t
+| order by span_order asc, span_id asc
+| serialize rn = row_number()
+| where rn > 0 and rn <= 40
+| summarize list = make_list(bag_pack("order", span_order, "depth", hierarchy_depth, "spanId", span_id, "parentSpanId", parent_span_id, "parentPresent", set_has_element(ids, parent_span_id), "name", substring(name, 0, 120), "operation", gen_ai_operation_name, "agent", agent_name, "dependencyType", dependency_type, "target", substring(target, 0, 80), "startTime", strcat(format_datetime(event_time, "yyyy-MM-dd"), "T", format_datetime(event_time, "HH:mm:ss"), "Z"), "durationMs", todouble(duration_ms), "success", success, "resultCode", result_code, "tokens", total_tokens, "message", substring(exception_message, 0, 120))));
+print contract = bag_pack("key", "trace", "fromUtc", "2026-11-20T00:00:00Z", "toUtc", "2026-12-01T00:00:00Z", "data", bag_pack("transactionId", tostring(tid), "totalSpans", toscalar(t | count), "offset", 0, "summary", summary, "spans", coalesce(spanRows, dynamic([]))))

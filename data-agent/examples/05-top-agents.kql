@@ -1,0 +1,12 @@
+// family: top_agents
+// question: Which agents are called most and consume the most tokens between 2026-11-20 and 2026-12-01 (UTC)? Rank by transactions that invoked the agent.
+let range_start = datetime(2026-11-20); let range_end = datetime(2026-12-01);
+let in_range = sample_obs_data | where event_time >= range_start and event_time < range_end;
+let agent_txn = in_range | where gen_ai_operation_name startswith "invoke_agent" | summarize agent_calls = count() by agent_name, transaction_id;
+let agent_tokens = in_range | where gen_ai_operation_name startswith "invoke_agent" | summarize agent_span_tokens = sum(total_tokens) by agent_name;
+agent_txn
+| summarize transactions = count(), agent_calls = sum(agent_calls) by agent_name
+| join kind=leftouter agent_tokens on agent_name
+| project agent_name, transactions, agent_calls, agent_span_tokens
+| order by transactions desc
+| take 10

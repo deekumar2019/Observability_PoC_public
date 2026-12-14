@@ -1,0 +1,8 @@
+// family: technical_error_rate
+// question: What is the technical error rate and how many transactions failed (business and technical) in the period 2026-11-20 to 2026-12-01 (UTC)?
+let range_start = datetime(2026-11-20); let range_end = datetime(2026-12-01);
+sample_obs_data
+| summarize start_time = min(event_time), failed_spans = countif(success == false), business_failure = max(toint(transaction_error_type == "BusinessFailure")) by transaction_id
+| where start_time >= range_start and start_time < range_end
+| summarize total_transactions = count(), technical_failure_transactions = countif(failed_spans > 0), business_failure_transactions = sum(business_failure), failed_spans = sum(failed_spans)
+| extend technical_error_rate = round(todouble(technical_failure_transactions) / total_transactions, 4)

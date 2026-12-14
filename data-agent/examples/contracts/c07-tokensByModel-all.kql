@@ -1,0 +1,15 @@
+// question: Dashboard contract "tokensByModel" for UTC range 2026-11-20T00:00:00Z to 2026-12-01T00:00:00Z (all agents).
+let range_start = datetime(2026-11-20T00:00:00Z); let range_end = datetime(2026-12-01T00:00:00Z);
+let base = sample_obs_data;
+let txn = base
+| summarize start_time = min(event_time), end_time = max(event_time + duration_ms * 1ms), failed_spans = countif(success == false), business_failure = max(toint(transaction_error_type == "BusinessFailure")), input_tokens = sumif(input_tokens, gen_ai_operation_name == "chat.completions"), output_tokens = sumif(output_tokens, gen_ai_operation_name == "chat.completions"), total_tokens = sumif(total_tokens, gen_ai_operation_name == "chat.completions"), agent_calls = countif(gen_ai_operation_name startswith "invoke_agent"), llm_calls = countif(gen_ai_operation_name == "chat.completions"), model = coalesce(take_anyif(model_name, model_name != "null"), "") by transaction_id
+| where start_time >= range_start and start_time < range_end
+| extend handling_ms = datetime_diff("millisecond", end_time, start_time);
+let spans = base | join kind=leftsemi (txn | project transaction_id) on transaction_id;
+spans
+| where gen_ai_operation_name == "chat.completions" and model_name != "null"
+| summarize i = sum(input_tokens), o = sum(output_tokens), t = sum(total_tokens), c = count() by model_name, transaction_id
+| summarize inputTokens = sum(i), outputTokens = sum(o), totalTokens = sum(t), llmCalls = sum(c), transactions = count() by model = model_name
+| order by totalTokens desc, model asc
+| summarize data = make_list(bag_pack("model", model, "inputTokens", inputTokens, "outputTokens", outputTokens, "totalTokens", totalTokens, "llmCalls", llmCalls, "transactions", transactions))
+| project contract = bag_pack("key", "tokensByModel", "fromUtc", "2026-11-20T00:00:00Z", "toUtc", "2026-12-01T00:00:00Z", "data", coalesce(data, dynamic([])))

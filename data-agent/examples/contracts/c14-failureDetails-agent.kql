@@ -1,0 +1,22 @@
+// question: Dashboard contract "failureDetails" for UTC range 2026-11-24T00:00:00Z to 2026-11-27T00:00:00Z and agent "Review Agent".
+let range_start = datetime(2026-11-24T00:00:00Z); let range_end = datetime(2026-11-27T00:00:00Z);
+let agent_txns = sample_obs_data | where gen_ai_operation_name == "invoke_agent Review Agent" | distinct transaction_id;
+let base = sample_obs_data | join kind=leftsemi agent_txns on transaction_id;
+let txn = base
+| summarize start_time = min(event_time), end_time = max(event_time + duration_ms * 1ms), failed_spans = countif(success == false), business_failure = max(toint(transaction_error_type == "BusinessFailure")), input_tokens = sumif(input_tokens, gen_ai_operation_name == "chat.completions"), output_tokens = sumif(output_tokens, gen_ai_operation_name == "chat.completions"), total_tokens = sumif(total_tokens, gen_ai_operation_name == "chat.completions"), agent_calls = countif(gen_ai_operation_name startswith "invoke_agent"), llm_calls = countif(gen_ai_operation_name == "chat.completions"), model = coalesce(take_anyif(model_name, model_name != "null"), "") by transaction_id
+| where start_time >= range_start and start_time < range_end
+| extend handling_ms = datetime_diff("millisecond", end_time, start_time);
+let spans = base | join kind=leftsemi (txn | project transaction_id) on transaction_id;
+let errs = spans
+| where transaction_error_type != "null"
+| summarize errors = make_set(strcat(transaction_error_type, "|", substring(transaction_error_message, 0, 200))) by transaction_id
+| extend firstErr = tostring(array_sort_asc(errors)[0])
+| project transaction_id, errorType = tostring(split(firstErr, "|")[0]), message = substring(firstErr, indexof(firstErr, "|") + 1);
+txn
+| where business_failure == 1 or failed_spans > 0
+| join kind=leftouter errs on transaction_id
+| extend failureKind = iff(business_failure == 1 and failed_spans > 0, "both", iff(business_failure == 1, "business", "technical")), errorType = coalesce(errorType, "none"), message = coalesce(message, "")
+| order by start_time desc, transaction_id asc
+| take 25
+| summarize data = make_list(bag_pack("transactionId", tostring(transaction_id), "startTime", strcat(format_datetime(start_time, "yyyy-MM-dd"), "T", format_datetime(start_time, "HH:mm:ss"), "Z"), "kind", failureKind, "errorType", errorType, "message", message, "failedSpans", failed_spans))
+| project contract = bag_pack("key", "failureDetails", "fromUtc", "2026-11-24T00:00:00Z", "toUtc", "2026-11-27T00:00:00Z", "data", coalesce(data, dynamic([])))
